@@ -1,8 +1,8 @@
 package com.goracy.proxy.state.saver;
 
-import com.goracy.proxy.state.MainStateContainer;
+import com.goracy.proxy.state.MainState;
 
 public interface Saver {
-    MainStateContainer getState();
-    void saveState(MainStateContainer mainStateContainer);
+    MainState loadState();
+    void saveState(MainState mainState);
 }

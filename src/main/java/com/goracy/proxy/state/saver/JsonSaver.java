@@ -2,19 +2,15 @@ package com.goracy.proxy.state.saver;
 
 import com.goracy.proxy.exception.StateException;
 import com.goracy.proxy.property.SaverProperty;
-import com.goracy.proxy.state.MainStateContainer;
-import com.goracy.proxy.util.ResourceUtil;
+import com.goracy.proxy.state.MainState;
+import com.goracy.proxy.util.StateUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Optional;
 
 @Slf4j
@@ -23,39 +19,32 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class JsonSaver implements Saver {
     private final SaverProperty saverProperty;
-    private final ResourceLoader resourceLoader;
     private final ObjectMapper objectMapper;
 
     @Override
-    public MainStateContainer getState() {
+    public MainState loadState() {
         String filename = saverProperty.getFilenameAndExtension();
-        log.debug("Reading from classpath: {}", filename);
+        log.debug("Reading from file: {}", filename);
 
         return Optional.ofNullable(filename)
-                .map(ResourceUtil::createStateClassPath)
-                .map(resourceLoader::getResource)
-                .map(this::createJson)
-                .orElseThrow(() -> new StateException("Cannot get resource from location: " + filename));
+                .map(StateUtils::getStatePath)
+                .map(this::extractState)
+                .orElseThrow(() -> new StateException("Cannot get resource from file: " + filename));
     }
 
-    private MainStateContainer createJson(Resource resource) {
-        try {
-            if (resource.contentLength() == 0) {
-                log.debug("State file is empty, returning default state");
-                return new MainStateContainer();
-            }
-
-            return objectMapper.readValue(resource.getInputStream(), MainStateContainer.class);
-        } catch (IOException e) {
-            throw new StateException("Exception during reading resource: " + e.getMessage(), e);
-        }
+    private MainState extractState(Path path) {
+        return Optional.ofNullable(path)
+                .map(Path::toFile)
+                .filter(it -> it.length() > 0)
+                .map(file -> objectMapper.readValue(file, MainState.class))
+                .orElseGet(MainState::new);
     }
 
     @Override
-    public void saveState(MainStateContainer mainStateContainer) {
-        Path path = Paths.get(ResourceUtil.RESOURCE_PATH, saverProperty.getFilenameAndExtension());
-        objectMapper.writeValue(path.toFile(), mainStateContainer);
-
-        log.info("State saved and cached");
+    public void saveState(MainState mainState) {
+        Optional.ofNullable(saverProperty)
+                .map(SaverProperty::getFilenameAndExtension)
+                .map(StateUtils::getStatePath)
+                .ifPresent(path -> objectMapper.writeValue(path.toFile(), mainState));
     }
 }
